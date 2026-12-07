@@ -5,6 +5,7 @@ struct ContentView: View {
     var body: some View {
         TabView {
             HistoryView().tabItem { Label("Games", systemImage: "list.bullet") }
+            DecksView().tabItem { Label("Decks", systemImage: "square.stack.3d.up") }
             StatsView().tabItem { Label("Stats", systemImage: "chart.bar") }
         }
     }
@@ -20,7 +21,6 @@ struct HistoryView: View {
             List {
                 ForEach(games) { game in
                     HStack(spacing: 12) {
-                        // One-tap "count this game in stats" checkbox
                         Button {
                             game.includeInStats.toggle()
                         } label: {
@@ -34,19 +34,20 @@ struct HistoryView: View {
 
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Text(game.commander).font(.headline)
+                                Text(game.deckName).font(.headline)
                                 Spacer()
                                 Text(game.won ? "Win" : "Loss")
                                     .font(.subheadline.bold())
                                     .foregroundStyle(game.won ? .green : .red)
                             }
+                            Text(game.commanderName)
+                                .font(.subheadline).foregroundStyle(.secondary)
                             HStack(spacing: 6) {
-                                ForEach(game.colors) { c in
-                                    Circle().fill(c.tint).frame(width: 14, height: 14)
-                                        .overlay(Circle().stroke(.secondary, lineWidth: 0.5))
+                                ColorPips(colors: game.colors)
+                                if let b = game.bracket {
+                                    Text("Bracket \(b)")
+                                    Text("·")
                                 }
-                                Text("Bracket \(game.bracket)")
-                                Text("·")
                                 Text(game.date, style: .date)
                             }
                             .font(.caption).foregroundStyle(.secondary)
@@ -65,10 +66,10 @@ struct HistoryView: View {
             .overlay {
                 if games.isEmpty {
                     ContentUnavailableView("No games yet", systemImage: "rectangle.stack",
-                                           description: Text("Tap + to log your first game."))
+                                           description: Text("Add a deck first, then tap + to log a game."))
                 }
             }
-            .navigationTitle("Commander Log")
+            .navigationTitle("Games")
             .toolbar {
                 Button { showingAdd = true } label: { Image(systemName: "plus") }
             }

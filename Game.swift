@@ -18,29 +18,86 @@ enum ManaColor: String, CaseIterable, Identifiable {
     }
 }
 
+/// A deck: entered once on the Decks tab, then picked when logging games.
+/// Several decks can share the same commander.
 @Model
-final class Game {
-    var date: Date
-    var commander: String
-    var colorCodes: String      // e.g. "WUB"; empty = colorless
+final class Deck {
+    var name: String            // unique deck name, e.g. "Atraxa Superfriends"
+    var commander: String       // e.g. "Atraxa, Praetors' Voice"
+    var colorCodes: String      // e.g. "WUBG"; empty = colorless
     var bracket: Int            // 1...5
-    var won: Bool
-    var notes: String
-    var includeInStats: Bool = true
 
-    init(date: Date = .now, commander: String, colorCodes: String,
-         bracket: Int, won: Bool, notes: String = "",
-         includeInStats: Bool = true) {
-        self.date = date
+    // Deleting a deck also deletes its logged games.
+    @Relationship(deleteRule: .cascade, inverse: \Game.deck)
+    var games: [Game] = []
+
+    init(name: String, commander: String, colorCodes: String, bracket: Int) {
+        self.name = name
         self.commander = commander
         self.colorCodes = colorCodes
         self.bracket = bracket
+    }
+
+    var colors: [ManaColor] {
+        ManaColor.allCases.filter { colorCodes.contains($0.rawValue) }
+    }
+}
+
+@Model
+final class Game {
+    var date: Date
+    var won: Bool
+    var notes: String
+    var includeInStats: Bool = true
+    var deck: Deck?
+
+    init(date: Date = .now, deck: Deck?, won: Bool,
+         notes: String = "", includeInStats: Bool = true) {
+        self.date = date
+        self.deck = deck
         self.won = won
         self.notes = notes
         self.includeInStats = includeInStats
     }
 
-    var colors: [ManaColor] {
-        ManaColor.allCases.filter { colorCodes.contains($0.rawValue) }
+    var deckName: String { deck?.name ?? "Deleted deck" }
+    var commanderName: String { deck?.commander ?? "" }
+    var colors: [ManaColor] { deck?.colors ?? [] }
+    var bracket: Int? { deck?.bracket }
+}
+
+// MARK: - Shared views
+
+struct ColorPips: View {
+    let colors: [ManaColor]
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(colors) { c in
+                Circle().fill(c.tint).frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(.secondary, lineWidth: 0.5))
+            }
+        }
+    }
+}
+
+struct ManaColorSelector: View {
+    @Binding var selected: Set<ManaColor>
+    var body: some View {
+        HStack {
+            ForEach(ManaColor.allCases) { c in
+                Button {
+                    if selected.contains(c) { selected.remove(c) } else { selected.insert(c) }
+                } label: {
+                    Text(c.rawValue)
+                        .font(.headline)
+                        .frame(width: 40, height: 40)
+                        .background(c.tint.opacity(selected.contains(c) ? 1 : 0.2))
+                        .foregroundStyle(c == .white || !selected.contains(c) ? Color.primary : Color.white)
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                if c != .green { Spacer() }
+            }
+        }
     }
 }
