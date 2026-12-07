@@ -5,6 +5,6 @@ import SwiftData
 struct CommanderLogApp: App {
     var body: some Scene {
         WindowGroup { ContentView() }
-            .modelContainer(for: Game.self)
+            .modelContainer(for: [Deck.self, Game.self])
     }
 }
