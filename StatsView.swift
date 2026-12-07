@@ -2,9 +2,11 @@ import SwiftUI
 import SwiftData
 import Charts
 
-struct CommanderStat: Identifiable {
-    let id: String              // lowercased name, so "Atraxa" and "atraxa" merge
+/// One row of stats: either a deck or a commander (which can span several decks).
+struct StatGroup: Identifiable {
+    let id: String
     let name: String
+    let subtitle: String?
     let colors: [ManaColor]
     let games: [Game]           // newest first
 
@@ -21,20 +23,42 @@ private func pct(_ x: Double) -> String {
 struct StatsView: View {
     @Query(filter: #Predicate<Game> { $0.includeInStats }) private var games: [Game]
 
-    private var commanders: [CommanderStat] {
-        Dictionary(grouping: games) { $0.commander.lowercased() }
-            .map { key, gs in
-                let sorted = gs.sorted { $0.date > $1.date }
-                return CommanderStat(id: key, name: sorted[0].commander,
-                                     colors: sorted[0].colors, games: sorted)
-            }
-            .sorted { $0.games.count > $1.games.count }
+    private static func mostPlayedFirst(_ a: StatGroup, _ b: StatGroup) -> Bool {
+        if a.games.count != b.games.count { return a.games.count > b.games.count }
+        return a.name < b.name
+    }
+
+    private func makeGroups(key: (Game) -> String?,
+                            name: (Game) -> String,
+                            subtitle: (Game) -> String?) -> [StatGroup] {
+        var buckets: [String: [Game]] = [:]
+        for g in games {
+            guard let k = key(g)?.lowercased() else { continue }
+            buckets[k, default: []].append(g)
+        }
+        var result: [StatGroup] = []
+        for (k, gs) in buckets {
+            let newestFirst: [Game] = gs.sorted { $0.date > $1.date }
+            let latest: Game = newestFirst[0]
+            result.append(StatGroup(id: k,
+                                    name: name(latest),
+                                    subtitle: subtitle(latest),
+                                    colors: latest.colors,
+                                    games: newestFirst))
+        }
+        result.sort(by: Self.mostPlayedFirst)
+        return result
     }
 
     var body: some View {
         let total = games.count
         let wins = games.filter(\.won).count
-        let stats = commanders
+        let deckStats = makeGroups(key: { $0.deck?.name },
+                                   name: { (g: Game) -> String in g.deckName },
+                                   subtitle: { (g: Game) -> String? in g.commanderName })
+        let commanderStats = makeGroups(key: { $0.deck?.commander },
+                                        name: { (g: Game) -> String in g.commanderName },
+                                        subtitle: { (_: Game) -> String? in nil })
 
         NavigationStack {
             List {
@@ -44,69 +68,88 @@ struct StatsView: View {
                     LabeledContent("Win rate", value: total == 0 ? "–" : pct(Double(wins) / Double(total)))
                 }
 
-                if !stats.isEmpty {
-                    Section("Win rate by commander") {
-                        Chart(stats) { c in
-                            BarMark(x: .value("Win %", c.rate * 100),
-                                    y: .value("Commander", c.name))
-                                .annotation(position: .trailing) {
-                                    Text(c.record).font(.caption2).foregroundStyle(.secondary)
-                                }
-                        }
-                        .chartXScale(domain: 0...115)
-                        .chartXAxis { AxisMarks(values: [0, 50, 100]) }
-                        .frame(height: CGFloat(stats.count) * 36 + 30)
-                    }
-
-                    Section("Commanders") {
-                        ForEach(stats) { c in
-                            NavigationLink {
-                                CommanderDetailView(stat: c)
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(c.name).font(.headline)
-                                        HStack(spacing: 4) {
-                                            ForEach(c.colors) { col in
-                                                Circle().fill(col.tint).frame(width: 12, height: 12)
-                                                    .overlay(Circle().stroke(.secondary, lineWidth: 0.5))
-                                            }
-                                        }
-                                    }
-                                    Spacer()
-                                    VStack(alignment: .trailing) {
-                                        Text(c.record).font(.headline)
-                                        Text(pct(c.rate)).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                if !deckStats.isEmpty {
+                    Section("Win rate by deck") { WinRateChart(groups: deckStats) }
+                    Section("Win rate by commander") { WinRateChart(groups: commanderStats) }
+                    Section("Decks") { groupRows(deckStats) }
+                    Section("Commanders") { groupRows(commanderStats) }
                 } else {
                     ContentUnavailableView("No stats yet", systemImage: "chart.bar",
-                                           description: Text("Log a game to see commander records."))
+                                           description: Text("Log a game to see deck and commander records."))
                 }
             }
             .navigationTitle("Stats")
         }
     }
+
+    @ViewBuilder
+    private func groupRows(_ groups: [StatGroup]) -> some View {
+        ForEach(groups) { g in
+            NavigationLink {
+                StatDetailView(group: g)
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(g.name).font(.headline)
+                        if let sub = g.subtitle {
+                            Text(sub).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        ColorPips(colors: g.colors)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing) {
+                        Text(g.record).font(.headline)
+                        Text(pct(g.rate)).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
 }
 
-struct CommanderDetailView: View {
-    let stat: CommanderStat
+/// Horizontal bars, best win rate first, each labeled "60% · 3-2".
+struct WinRateChart: View {
+    let groups: [StatGroup]
+
+    private static func rateFirst(_ a: StatGroup, _ b: StatGroup) -> Bool {
+        if a.rate != b.rate { return a.rate > b.rate }
+        return a.games.count > b.games.count
+    }
+
+    var body: some View {
+        let ranked: [StatGroup] = groups.sorted(by: Self.rateFirst)
+        Chart(ranked) { g in
+            BarMark(x: .value("Win %", g.rate * 100),
+                    y: .value("Name", g.name))
+                .annotation(position: .trailing) {
+                    Text("\(pct(g.rate)) · \(g.record)")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+        }
+        .chartYScale(domain: ranked.map(\.name))
+        .chartXScale(domain: 0...140)
+        .chartXAxis { AxisMarks(values: [0, 50, 100]) }
+        .frame(height: CGFloat(ranked.count) * 40 + 30)
+    }
+}
+
+struct StatDetailView: View {
+    let group: StatGroup
 
     var body: some View {
         List {
             Section {
-                LabeledContent("Games", value: "\(stat.games.count)")
-                LabeledContent("Record", value: stat.record)
-                LabeledContent("Win rate", value: pct(stat.rate))
+                LabeledContent("Games", value: "\(group.games.count)")
+                LabeledContent("Record", value: group.record)
+                LabeledContent("Win rate", value: pct(group.rate))
             }
             Section("Games") {
-                ForEach(stat.games) { g in
+                ForEach(group.games) { g in
                     HStack {
                         VStack(alignment: .leading) {
+                            Text(g.deckName)
                             Text(g.date, style: .date)
+                                .font(.caption).foregroundStyle(.secondary)
                             if !g.notes.isEmpty {
                                 Text(g.notes).font(.caption).foregroundStyle(.secondary)
                             }
@@ -119,6 +162,6 @@ struct CommanderDetailView: View {
                 }
             }
         }
-        .navigationTitle(stat.name)
+        .navigationTitle(group.name)
     }
 }

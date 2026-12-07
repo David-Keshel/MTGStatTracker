@@ -82,22 +82,31 @@ struct ColorPips: View {
 
 struct ManaColorSelector: View {
     @Binding var selected: Set<ManaColor>
+
     var body: some View {
         HStack {
             ForEach(ManaColor.allCases) { c in
-                Button {
-                    if selected.contains(c) { selected.remove(c) } else { selected.insert(c) }
-                } label: {
-                    Text(c.rawValue)
-                        .font(.headline)
-                        .frame(width: 40, height: 40)
-                        .background(c.tint.opacity(selected.contains(c) ? 1 : 0.2))
-                        .foregroundStyle(c == .white || !selected.contains(c) ? Color.primary : Color.white)
-                        .clipShape(Circle())
-                }
-                .buttonStyle(.plain)
+                chip(c)
                 if c != .green { Spacer() }
             }
         }
+    }
+
+    private func chip(_ c: ManaColor) -> some View {
+        let isOn: Bool = selected.contains(c)
+        let useDarkText: Bool = !isOn || c == .white
+        let textColor: Color = useDarkText ? Color.primary : Color.white
+        let fill: Color = c.tint.opacity(isOn ? 1.0 : 0.2)
+        return Button {
+            if isOn { selected.remove(c) } else { selected.insert(c) }
+        } label: {
+            Text(c.rawValue)
+                .font(.headline)
+                .frame(width: 40, height: 40)
+                .background(fill)
+                .foregroundStyle(textColor)
+                .clipShape(Circle())
+        }
+        .buttonStyle(.plain)
     }
 }
