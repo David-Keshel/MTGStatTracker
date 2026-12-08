@@ -3,7 +3,7 @@ import SwiftData
 
 struct DecksView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \Deck.name) private var decks: [Deck]
+    @Query(filter: #Predicate<Deck> { !$0.isArchived }, sort: \Deck.name) private var decks: [Deck]
     @State private var showingAdd = false
     @State private var editing: Deck?
     @State private var pendingDelete: Deck?
@@ -33,15 +33,7 @@ struct DecksView: View {
             }
             .sheet(isPresented: $showingAdd) { DeckFormView(deck: nil) }
             .sheet(item: $editing) { DeckFormView(deck: $0) }
-            .alert("Delete deck?",
-                   isPresented: Binding(get: { pendingDelete != nil },
-                                        set: { if !$0 { pendingDelete = nil } }),
-                   presenting: pendingDelete) { d in
-                Button("Delete", role: .destructive) { context.delete(d) }
-                Button("Cancel", role: .cancel) {}
-            } message: { d in
-                Text("This also deletes its \(d.games.count) logged game(s).")
-            }
+            .sheet(item: $pendingDelete) { DeleteDeckSheet(deck: $0) }
         }
     }
 
@@ -66,11 +58,54 @@ struct DecksView: View {
     }
 }
 
+/// "Delete Deck?" confirmation. The checkbox decides whether the deck's stats go too.
+/// Unchecked + Yes archives the deck (hidden, games kept); checked + Yes deletes it and its games.
+struct DeleteDeckSheet: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    let deck: Deck
+    @State private var deleteStats = false
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("Delete Deck?").font(.headline)
+
+            Button { deleteStats.toggle() } label: {
+                Label("Delete Deck Stats",
+                      systemImage: deleteStats ? "checkmark.square.fill" : "square")
+                    .font(.body)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(deleteStats ? "On" : "Off")
+
+            HStack(spacing: 12) {
+                Button("No") { dismiss() }
+                    .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity)
+                Button("Yes") {
+                    if deleteStats {
+                        context.delete(deck)          // cascades to its games
+                    } else {
+                        deck.isArchived = true        // hide, keep stats
+                    }
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding()
+        .presentationDetents([.height(220)])
+    }
+}
+
 /// Add a new deck (deck == nil) or edit an existing one.
 struct DeckFormView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
-    @Query private var all: [Deck]
+    @Query(filter: #Predicate<Deck> { !$0.isArchived }) private var all: [Deck]
 
     let deck: Deck?
     @State private var name: String

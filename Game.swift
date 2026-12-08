@@ -26,6 +26,7 @@ final class Deck {
     var commander: String       // e.g. "Atraxa, Praetors' Voice"
     var colorCodes: String      // e.g. "WUBG"; empty = colorless
     var bracket: Int            // 1...5
+    var isArchived: Bool = false  // hidden from Decks/picker, but its games stay in stats
 
     // Deleting a deck also deletes its logged games.
     @Relationship(deleteRule: .cascade, inverse: \Game.deck)

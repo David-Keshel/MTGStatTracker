@@ -4,8 +4,8 @@ import SwiftData
 struct ContentView: View {
     var body: some View {
         TabView {
-            HistoryView().tabItem { Label("Games", systemImage: "list.bullet") }
             DecksView().tabItem { Label("Decks", systemImage: "square.stack.3d.up") }
+            HistoryView().tabItem { Label("Games", systemImage: "list.bullet") }
             StatsView().tabItem { Label("Stats", systemImage: "chart.bar") }
         }
     }

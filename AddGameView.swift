@@ -4,7 +4,7 @@ import SwiftData
 struct AddGameView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \Deck.name) private var decks: [Deck]
+    @Query(filter: #Predicate<Deck> { !$0.isArchived }, sort: \Deck.name) private var decks: [Deck]
 
     @State private var selected: Deck?
     @State private var won = false
