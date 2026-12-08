@@ -2,6 +2,11 @@ import SwiftUI
 import SwiftData
 import Charts
 
+/// "W-L", or "W-L-D" once there are draws.
+private func recordText(wins: Int, losses: Int, draws: Int) -> String {
+    draws > 0 ? "\(wins)-\(losses)-\(draws)" : "\(wins)-\(losses)"
+}
+
 struct CommanderStat: Identifiable {
     let id: String              // lowercased name, so "Atraxa" and "atraxa" merge
     let name: String
@@ -9,9 +14,10 @@ struct CommanderStat: Identifiable {
     let games: [Game]           // newest first
 
     var wins: Int { games.filter(\.won).count }
-    var losses: Int { games.count - wins }
+    var losses: Int { games.filter(\.isLoss).count }
+    var draws: Int { games.filter(\.isDraw).count }
     var rate: Double { games.isEmpty ? 0 : Double(wins) / Double(games.count) }
-    var record: String { "\(wins)-\(losses)" }
+    var record: String { recordText(wins: wins, losses: losses, draws: draws) }
 }
 
 /// One bar on a stats chart: a group of games (a deck, a color combo, or a single color).
@@ -24,9 +30,10 @@ struct GroupStat: Identifiable {
 
     var displayLabel: String { isDeleted ? "\(label) (deleted)" : label }
     var wins: Int { games.filter(\.won).count }
-    var losses: Int { games.count - wins }
+    var losses: Int { games.filter(\.isLoss).count }
+    var draws: Int { games.filter(\.isDraw).count }
     var rate: Double { games.isEmpty ? 0 : Double(wins) / Double(games.count) }
-    var record: String { "\(wins)-\(losses)" }
+    var record: String { recordText(wins: wins, losses: losses, draws: draws) }
 }
 
 private func pct(_ x: Double) -> String {
@@ -129,13 +136,15 @@ struct StatsView: View {
     var body: some View {
         let total = games.count
         let wins = games.filter(\.won).count
+        let losses = games.filter(\.isLoss).count
+        let draws = games.filter(\.isDraw).count
         let stats = commanders
 
         NavigationStack {
             List {
                 Section("Overall") {
                     LabeledContent("Games", value: "\(total)")
-                    LabeledContent("Record", value: "\(wins)-\(total - wins)")
+                    LabeledContent("Record", value: recordText(wins: wins, losses: losses, draws: draws))
                     LabeledContent("Win rate", value: total == 0 ? "–" : pct(Double(wins) / Double(total)))
                 }
 
@@ -211,9 +220,9 @@ struct CommanderDetailView: View {
                             }
                         }
                         Spacer()
-                        Text(g.won ? "Win" : "Loss")
+                        Text(g.outcomeDetail)
                             .bold()
-                            .foregroundStyle(g.won ? .green : .red)
+                            .foregroundStyle(g.won ? .green : (g.isDraw ? .secondary : .red))
                     }
                 }
             }

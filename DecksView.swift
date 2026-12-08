@@ -40,6 +40,8 @@ struct DecksView: View {
     private func row(_ d: Deck) -> some View {
         let counted = d.games.filter(\.includeInStats)
         let wins = counted.filter(\.won).count
+        let losses = counted.filter(\.isLoss).count
+        let draws = counted.filter(\.isDraw).count
         return HStack {
             VStack(alignment: .leading, spacing: 4) {
                 Text(d.name).font(.headline)
@@ -51,7 +53,7 @@ struct DecksView: View {
                 .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Text("\(wins)-\(counted.count - wins)")
+            Text(draws > 0 ? "\(wins)-\(losses)-\(draws)" : "\(wins)-\(losses)")
                 .font(.subheadline).foregroundStyle(.secondary)
         }
         .contentShape(Rectangle())

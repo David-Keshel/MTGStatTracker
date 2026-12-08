@@ -7,6 +7,7 @@ struct ContentView: View {
             DecksView().tabItem { Label("Decks", systemImage: "square.stack.3d.up") }
             HistoryView().tabItem { Label("Games", systemImage: "list.bullet") }
             StatsView().tabItem { Label("Stats", systemImage: "chart.bar") }
+            OpponentsView().tabItem { Label("Opponents", systemImage: "person.2") }
         }
     }
 }
@@ -20,6 +21,9 @@ struct HistoryView: View {
         NavigationStack {
             List {
                 ForEach(games) { game in
+                    NavigationLink {
+                        GameDetailView(game: game)
+                    } label: {
                     HStack(spacing: 12) {
                         Button {
                             game.includeInStats.toggle()
@@ -36,9 +40,9 @@ struct HistoryView: View {
                             HStack {
                                 Text(game.deckName).font(.headline)
                                 Spacer()
-                                Text(game.won ? "Win" : "Loss")
+                                Text(game.outcomeShort)
                                     .font(.subheadline.bold())
-                                    .foregroundStyle(game.won ? .green : .red)
+                                    .foregroundStyle(game.won ? .green : (game.isDraw ? .secondary : .red))
                             }
                             Text(game.commanderName)
                                 .font(.subheadline).foregroundStyle(.secondary)
@@ -57,6 +61,7 @@ struct HistoryView: View {
                             }
                         }
                         .opacity(game.includeInStats ? 1 : 0.5)
+                    }
                     }
                 }
                 .onDelete { offsets in

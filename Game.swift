@@ -44,21 +44,52 @@ final class Deck {
     }
 }
 
+/// Someone you play against: entered once on the Opponents tab, then picked when logging games.
+/// Deleting an opponent just removes them from past games' opponent lists.
+@Model
+final class Opponent {
+    var name: String
+
+    @Relationship(inverse: \Game.opponents)
+    var games: [Game] = []
+
+    init(name: String) { self.name = name }
+}
+
 @Model
 final class Game {
     var date: Date
-    var won: Bool
+    var won: Bool               // true = I (the deck's owner) won
+    var isDraw: Bool = false    // nobody won
+    var winnerName: String = "" // set when an opponent won; "" for my wins, draws, and older games
     var notes: String
     var includeInStats: Bool = true
     var deck: Deck?
+    var playerCount: Int = 4
+    var opponents: [Opponent] = []
 
     init(date: Date = .now, deck: Deck?, won: Bool,
-         notes: String = "", includeInStats: Bool = true) {
+         notes: String = "", includeInStats: Bool = true,
+         playerCount: Int = 4, opponents: [Opponent] = [],
+         isDraw: Bool = false, winnerName: String = "") {
         self.date = date
         self.deck = deck
         self.won = won
+        self.isDraw = isDraw
+        self.winnerName = winnerName
         self.notes = notes
         self.includeInStats = includeInStats
+        self.playerCount = playerCount
+        self.opponents = opponents
+    }
+
+    /// Neither a win nor a draw.
+    var isLoss: Bool { !won && !isDraw }
+    var outcomeShort: String { won ? "Win" : (isDraw ? "Draw" : "Loss") }
+    var outcomeDetail: String {
+        if won { return "Win" }
+        if isDraw { return "Draw" }
+        return winnerName.isEmpty ? "Loss" : "Won by \(winnerName)"
     }
 
     var deckName: String { deck?.name ?? "Deleted deck" }
