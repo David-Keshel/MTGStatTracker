@@ -5,6 +5,7 @@ struct DecksView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Deck.name) private var decks: [Deck]
     @State private var showingAdd = false
+    @State private var showingImport = false
     @State private var editing: Deck?
     @State private var pendingDelete: Deck?
 
@@ -29,8 +30,12 @@ struct DecksView: View {
             }
             .navigationTitle("Decks")
             .toolbar {
-                Button { showingAdd = true } label: { Image(systemName: "plus") }
+                ToolbarItemGroup {
+                    Button { showingImport = true } label: { Image(systemName: "square.and.arrow.down") }
+                    Button { showingAdd = true } label: { Image(systemName: "plus") }
+                }
             }
+            .sheet(isPresented: $showingImport) { MoxfieldImportView() }
             .sheet(isPresented: $showingAdd) { DeckFormView(deck: nil) }
             .sheet(item: $editing) { DeckFormView(deck: $0) }
             .alert("Delete deck?",

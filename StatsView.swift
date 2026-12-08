@@ -2,11 +2,12 @@ import SwiftUI
 import SwiftData
 import Charts
 
-struct CommanderStat: Identifiable {
-    let id: String              // lowercased name, so "Atraxa" and "atraxa" merge
+/// One bar or list row on the Stats tab: a group of games and its record.
+struct WinStat: Identifiable {
+    let id: String
     let name: String
     let colors: [ManaColor]
-    let games: [Game]           // newest first
+    let games: [Game]          // newest first
 
     var wins: Int { games.filter(\.won).count }
     var losses: Int { games.count - wins }
@@ -18,23 +19,72 @@ private func pct(_ x: Double) -> String {
     x.formatted(.percent.precision(.fractionLength(0)))
 }
 
+/// Groups games by key; each group takes its name and colors from its newest game.
+private func makeStats(_ games: [Game], key: (Game) -> String, name: (Game) -> String) -> [WinStat] {
+    Dictionary(grouping: games, by: key)
+        .map { k, gs in
+            let sorted = gs.sorted { $0.date > $1.date }
+            return WinStat(id: k, name: name(sorted[0]), colors: sorted[0].colors, games: sorted)
+        }
+        .sorted { $0.games.count > $1.games.count }
+}
+
+/// Horizontal win-rate bars with the record at the end of each bar.
+struct WinRateChart: View {
+    let stats: [WinStat]
+
+    var body: some View {
+        Chart(stats) { c in
+            BarMark(x: .value("Win %", c.rate * 100),
+                    y: .value("Group", c.name))
+                .annotation(position: .trailing) {
+                    Text(c.record).font(.caption2).foregroundStyle(.secondary)
+                }
+        }
+        .chartXScale(domain: 0...115)
+        .chartXAxis { AxisMarks(values: [0, 50, 100]) }
+        .frame(height: CGFloat(stats.count) * 36 + 30)
+    }
+}
+
 struct StatsView: View {
     @Query(filter: #Predicate<Game> { $0.includeInStats }) private var games: [Game]
 
-    private var commanders: [CommanderStat] {
-        Dictionary(grouping: games) { $0.commanderName.lowercased() }
-            .map { key, gs in
-                let sorted = gs.sorted { $0.date > $1.date }
-                return CommanderStat(id: key, name: sorted[0].commanderName,
-                                     colors: sorted[0].colors, games: sorted)
-            }
-            .sorted { $0.games.count > $1.games.count }
+    /// One row per deck. Games from deleted decks show up here as "Deleted deck".
+    private var deckStats: [WinStat] {
+        makeStats(games, key: { $0.deckName.lowercased() }, name: { $0.deckName })
+    }
+
+    /// One bar per exact color set, e.g. "UB"; colorless decks form "Colorless".
+    private var comboStats: [WinStat] {
+        let withDeck = games.filter { $0.deck != nil }
+        return makeStats(withDeck,
+                         key: { Self.colorKey($0.colors) },
+                         name: { Self.colorKey($0.colors).isEmpty ? "Colorless" : Self.colorKey($0.colors) })
+    }
+
+    /// One bar per single color. A deck counts toward every color it contains.
+    private var colorStats: [WinStat] {
+        let colored = games.filter { $0.deck != nil && !$0.colors.isEmpty }
+        return ManaColor.allCases.compactMap { c in
+            let gs = colored.filter { $0.colors.contains(c) }
+            guard !gs.isEmpty else { return nil }
+            return WinStat(id: c.rawValue, name: c.name, colors: [c],
+                           games: gs.sorted { $0.date > $1.date })
+        }
+    }
+
+    /// Color codes in WUBRG order; empty for colorless.
+    private static func colorKey(_ colors: [ManaColor]) -> String {
+        ManaColor.allCases.filter { colors.contains($0) }.map(\.rawValue).joined()
     }
 
     var body: some View {
         let total = games.count
         let wins = games.filter(\.won).count
-        let stats = commanders
+        let decks = deckStats
+        let combos = comboStats
+        let colors = colorStats
 
         NavigationStack {
             List {
@@ -44,56 +94,56 @@ struct StatsView: View {
                     LabeledContent("Win rate", value: total == 0 ? "–" : pct(Double(wins) / Double(total)))
                 }
 
-                if !stats.isEmpty {
-                    Section("Win rate by commander") {
-                        Chart(stats) { c in
-                            BarMark(x: .value("Win %", c.rate * 100),
-                                    y: .value("Commander", c.name))
-                                .annotation(position: .trailing) {
-                                    Text(c.record).font(.caption2).foregroundStyle(.secondary)
-                                }
+                if !decks.isEmpty {
+                    Section("Win rate by deck") {
+                        WinRateChart(stats: decks)
+                    }
+                    if !combos.isEmpty {
+                        Section("Win rate by color combination") {
+                            WinRateChart(stats: combos)
                         }
-                        .chartXScale(domain: 0...115)
-                        .chartXAxis { AxisMarks(values: [0, 50, 100]) }
-                        .frame(height: CGFloat(stats.count) * 36 + 30)
+                    }
+                    if !colors.isEmpty {
+                        Section("Win rate by color") {
+                            WinRateChart(stats: colors)
+                        }
                     }
 
-                    Section("Commanders") {
-                        ForEach(stats) { c in
+                    Section("Decks") {
+                        ForEach(decks) { s in
                             NavigationLink {
-                                CommanderDetailView(stat: c)
+                                DeckStatDetailView(stat: s)
                             } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(c.name).font(.headline)
-                                        HStack(spacing: 4) {
-                                            ForEach(c.colors) { col in
-                                                Circle().fill(col.tint).frame(width: 12, height: 12)
-                                                    .overlay(Circle().stroke(.secondary, lineWidth: 0.5))
-                                            }
-                                        }
-                                    }
-                                    Spacer()
-                                    VStack(alignment: .trailing) {
-                                        Text(c.record).font(.headline)
-                                        Text(pct(c.rate)).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
+                                deckRow(s)
                             }
                         }
                     }
                 } else {
                     ContentUnavailableView("No stats yet", systemImage: "chart.bar",
-                                           description: Text("Log a game to see commander records."))
+                                           description: Text("Log a game to see deck records."))
                 }
             }
             .navigationTitle("Stats")
         }
     }
+
+    private func deckRow(_ s: WinStat) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(s.name).font(.headline)
+                ColorPips(colors: s.colors)
+            }
+            Spacer()
+            VStack(alignment: .trailing) {
+                Text(s.record).font(.headline)
+                Text(pct(s.rate)).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
 }
 
-struct CommanderDetailView: View {
-    let stat: CommanderStat
+struct DeckStatDetailView: View {
+    let stat: WinStat
 
     var body: some View {
         List {
