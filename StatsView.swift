@@ -22,10 +22,10 @@ struct StatsView: View {
     @Query(filter: #Predicate<Game> { $0.includeInStats }) private var games: [Game]
 
     private var commanders: [CommanderStat] {
-        Dictionary(grouping: games) { $0.commander.lowercased() }
+        Dictionary(grouping: games) { $0.commanderName.lowercased() }
             .map { key, gs in
                 let sorted = gs.sorted { $0.date > $1.date }
-                return CommanderStat(id: key, name: sorted[0].commander,
+                return CommanderStat(id: key, name: sorted[0].commanderName,
                                      colors: sorted[0].colors, games: sorted)
             }
             .sorted { $0.games.count > $1.games.count }
