@@ -14,10 +14,11 @@ struct DecksView: View {
                 ForEach(decks) { d in
                     Button { editing = d } label: { row(d) }
                         .buttonStyle(.plain)
-                        .swipeActions {
-                            Button(role: .destructive) { pendingDelete = d } label: {
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button { pendingDelete = d } label: {
                                 Label("Delete", systemImage: "trash")
                             }
+                            .tint(.red)
                         }
                 }
             }
