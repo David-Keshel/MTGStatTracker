@@ -16,6 +16,7 @@ struct HistoryView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Game.date, order: .reverse) private var games: [Game]
     @State private var showingAdd = false
+    @State private var pendingDelete: Game?
 
     var body: some View {
         NavigationStack {
@@ -63,9 +64,12 @@ struct HistoryView: View {
                         .opacity(game.includeInStats ? 1 : 0.5)
                     }
                     }
-                }
-                .onDelete { offsets in
-                    for i in offsets { context.delete(games[i]) }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button { pendingDelete = game } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                        .tint(.red)
+                    }
                 }
             }
             .overlay {
@@ -79,6 +83,16 @@ struct HistoryView: View {
                 Button { showingAdd = true } label: { Image(systemName: "plus") }
             }
             .sheet(isPresented: $showingAdd) { AddGameView() }
+            .confirmationDialog("Delete this game?",
+                                isPresented: Binding(get: { pendingDelete != nil },
+                                                     set: { if !$0 { pendingDelete = nil } }),
+                                titleVisibility: .visible,
+                                presenting: pendingDelete) { game in
+                Button("Delete", role: .destructive) { context.delete(game) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("This can't be undone.")
+            }
         }
     }
 }
