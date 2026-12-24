@@ -8,6 +8,7 @@ struct ContentView: View {
             HistoryView().tabItem { Label("Games", systemImage: "list.bullet") }
             StatsView().tabItem { Label("Stats", systemImage: "chart.bar") }
             OpponentsView().tabItem { Label("Opponents", systemImage: "person.2") }
+            SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }
         }
     }
 }

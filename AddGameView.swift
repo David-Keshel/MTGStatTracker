@@ -14,6 +14,7 @@ struct AddGameView: View {
     @Query(filter: #Predicate<Deck> { !$0.isArchived }, sort: \Deck.name) private var decks: [Deck]
 
     @Query(sort: \Opponent.name) private var allOpponents: [Opponent]
+    @AppStorage(SettingsKey.username) private var username = ""
 
     // One slot per possible opponent (max 10 players = 9 opponents); only the
     // first playerCount - 1 are shown, so shrinking never indexes out of range.
@@ -72,7 +73,7 @@ struct AddGameView: View {
                     }
                 }
                 Section {
-                    winnerRow("Me", .me)
+                    winnerRow(username.isEmpty ? "Me" : "\(username) (me)", .me)
                     ForEach(0..<(playerCount - 1), id: \.self) { i in
                         if let o = slots[i] {
                             winnerRow(o.name, .opponent(i))
